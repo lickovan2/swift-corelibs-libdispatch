@@ -25,10 +25,16 @@ jobs:
           git -C C:\d\src log --oneline -1
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           Copy-Item lab\idle_pipe.c C:\d\idle_pipe.c
-          cmd /c "call ""$vs\VC\Auxiliary\Build\vcvars64.bat"" >nul && cmake -G Ninja -S C:\d\src -B C:\d\b -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_MT=mt -DENABLE_SWIFT=NO -DBUILD_TESTING=YES -DBUILD_SHARED_LIBS=YES && cmake --build C:\d\b && cd C:\d\b && clang-cl /nologo /O2 -Xclang -fblocks -IC:\d\src -IC:\d\src\src\BlocksRuntime C:\d\idle_pipe.c C:\d\b\dispatch.lib C:\d\b\BlocksRuntime.lib /Fe:C:\d\b\idle_pipe.exe"
-          exit $LASTEXITCODE
+          cmd /c "call ""$vs\VC\Auxiliary\Build\vcvars64.bat"" >nul && cmake -G Ninja -S C:\d\src -B C:\d\b -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_MT=mt -DENABLE_SWIFT=NO -DBUILD_TESTING=YES -DBUILD_SHARED_LIBS=YES && cmake --build C:\d\b"
+          if ($LASTEXITCODE) { exit 1 }
+          $libraries = 'dispatch.lib', 'BlocksRuntime.lib' | ForEach-Object { (Get-ChildItem -Recurse C:\d\b -Filter $_ | Select-Object -First 1).FullName }
+          $folder = (Get-ChildItem -Recurse C:\d\b -Filter dispatch.dll | Select-Object -First 1).DirectoryName
+          "$libraries $folder"
+          cmd /c "call ""$vs\VC\Auxiliary\Build\vcvars64.bat"" >nul && clang-cl /nologo /O2 -Xclang -fblocks -IC:\d\src -IC:\d\src\src\BlocksRuntime C:\d\idle_pipe.c $($libraries[0]) $($libraries[1]) /Fe:$folder\idle_pipe.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          "FOLDER=$folder" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - run: |
-          foreach ($i in 1..3) { C:\d\b\idle_pipe.exe }
+          foreach ($i in 1..3) { & "$env:FOLDER\idle_pipe.exe" }
       - run: |
           Set-Location C:\d\b
           ctest --output-on-failure --repeat-until-fail 3 -R "io|pipe|read|select|data" 2>&1 | Select-Object -Last 60
